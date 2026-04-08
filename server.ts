@@ -4,9 +4,21 @@ import multer from "multer";
 import Jimp from "jimp";
 import cors from "cors";
 import path from "path";
+import Database from "better-sqlite3";
+import bcrypt from "bcryptjs";
 
 const app = express();
 const PORT = 3000;
+
+// Database setup
+const db = new Database("enigma.db");
+db.exec(`
+  CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT UNIQUE,
+    password TEXT
+  )
+`);
 
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
@@ -148,6 +160,48 @@ async function extractLSB(imageBuffer: Buffer) {
 
   return chars.join('');
 }
+
+// --- Auth Endpoints ---
+
+app.post("/api/register", async (req, res) => {
+  const { email, password } = req.body;
+  if (!email || !password) {
+    return res.status(400).json({ error: "Email and password are required." });
+  }
+
+  try {
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const stmt = db.prepare("INSERT INTO users (email, password) VALUES (?, ?)");
+    stmt.run(email, hashedPassword);
+    res.status(201).json({ message: "User registered successfully." });
+  } catch (error: any) {
+    if (error.code === "SQLITE_CONSTRAINT") {
+      res.status(400).json({ error: "Email already exists." });
+    } else {
+      res.status(500).json({ error: "Registration failed." });
+    }
+  }
+});
+
+app.post("/api/login", async (req, res) => {
+  const { email, password } = req.body;
+  if (!email || !password) {
+    return res.status(400).json({ error: "Email and password are required." });
+  }
+
+  try {
+    const stmt = db.prepare("SELECT * FROM users WHERE email = ?");
+    const user = stmt.get(email) as any;
+
+    if (!user || !(await bcrypt.compare(password, user.password))) {
+      return res.status(401).json({ error: "Invalid email or password." });
+    }
+
+    res.json({ message: "Login successful.", user: { email: user.email } });
+  } catch (error) {
+    res.status(500).json({ error: "Login failed." });
+  }
+});
 
 // --- API Endpoints ---
 

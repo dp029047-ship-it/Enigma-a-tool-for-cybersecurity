@@ -22,6 +22,7 @@ export default function App() {
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [isRegistering, setIsRegistering] = useState(false);
 
   // Clear errors when inputs change
   React.useEffect(() => {
@@ -32,15 +33,55 @@ export default function App() {
     if (loginError) setLoginError(null);
   }, [loginEmail, loginPassword]);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError(null);
+    setLoading(true);
     
-    // Simple mock login validation
-    if (loginEmail === 'dp029047@gmail.com' && loginPassword === 'password123') {
+    try {
+      const response = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
+      });
+
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || 'Login failed');
+      }
+
       setIsLoggedIn(true);
-    } else {
-      setLoginError('Invalid email or password. Use dp029047@gmail.com / password123');
+    } catch (err: any) {
+      setLoginError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError(null);
+    setLoading(true);
+
+    try {
+      const response = await fetch('/api/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
+      });
+
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || 'Registration failed');
+      }
+
+      // Automatically log in after registration or switch to login view
+      setIsRegistering(false);
+      setLoginError('Account created! Please sign in.');
+    } catch (err: any) {
+      setLoginError(err.message);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -185,10 +226,10 @@ export default function App() {
               <Shield className="w-8 h-8 text-emerald-500" />
             </div>
             <h1 className="text-4xl font-bold tracking-tighter">ENIGMA</h1>
-            <p className="text-zinc-500">Secure access to the steganography suite</p>
+            <p className="text-zinc-500">{isRegistering ? 'Create your secure account' : 'Secure access to the steganography suite'}</p>
           </div>
 
-          <form onSubmit={handleLogin} className="bg-white/[0.02] border border-white/10 rounded-3xl p-8 space-y-6 shadow-2xl">
+          <form onSubmit={isRegistering ? handleRegister : handleLogin} className="bg-white/[0.02] border border-white/10 rounded-3xl p-8 space-y-6 shadow-2xl">
             <div className="space-y-4">
               <div className="space-y-2">
                 <label className="text-sm font-medium text-zinc-400 ml-1">Email Address</label>
@@ -225,7 +266,11 @@ export default function App() {
               <motion.div 
                 initial={{ opacity: 0, x: -10 }}
                 animate={{ opacity: 1, x: 0 }}
-                className="p-4 bg-red-500/10 border border-red-500/20 rounded-xl flex items-center gap-3 text-red-400 text-xs"
+                className={`p-4 rounded-xl flex items-center gap-3 text-xs ${
+                  loginError.includes('Account created') 
+                    ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400' 
+                    : 'bg-red-500/10 border border-red-500/20 text-red-400'
+                }`}
               >
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 {loginError}
@@ -234,23 +279,33 @@ export default function App() {
 
             <button
               type="submit"
-              className="w-full py-4 bg-emerald-500 hover:bg-emerald-400 text-black font-bold rounded-2xl transition-all shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 group"
+              disabled={loading}
+              className="w-full py-4 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-black font-bold rounded-2xl transition-all shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 group"
             >
-              <LogIn className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-              Sign In to Suite
+              {loading ? (
+                <Loader2 className="w-5 h-5 animate-spin" />
+              ) : (
+                <>
+                  <LogIn className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+                  {isRegistering ? 'Create Account' : 'Sign In to Suite'}
+                </>
+              )}
             </button>
 
             <div className="text-center space-y-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsRegistering(!isRegistering);
+                  setLoginError(null);
+                }}
+                className="text-sm text-emerald-500 hover:text-emerald-400 font-medium transition-colors"
+              >
+                {isRegistering ? 'Already have an account? Sign In' : "Don't have an account? Register"}
+              </button>
               <p className="text-[10px] text-zinc-600 uppercase tracking-widest font-bold">
                 End-to-End Encrypted Session
               </p>
-              <div className="pt-4 border-t border-white/5">
-                <p className="text-[10px] text-zinc-500 mb-1">DEMO CREDENTIALS</p>
-                <p className="text-xs text-zinc-400 font-mono">
-                  Email: dp029047@gmail.com<br/>
-                  Password: password123
-                </p>
-              </div>
             </div>
           </form>
         </motion.div>
@@ -635,16 +690,22 @@ export default function App() {
                   </p>
                   <ul className="space-y-3">
                     {[
-                      'Cube: V = a³',
-                      'Sphere: V = (4/3)πr³',
-                      'Cylinder: V = πr²h',
-                      'Cone: V = (1/3)πr²h',
-                      'Pyramid: V = (1/3)lwh'
-                    ].map((formula) => (
-                      <li key={formula} className="flex items-center gap-2 text-xs font-mono text-emerald-500/70">
+                      { formula: 'Cube: V = a³', delay: 0.1 },
+                      { formula: 'Sphere: V = (4/3)πr³', delay: 0.2 },
+                      { formula: 'Cylinder: V = πr²h', delay: 0.3 },
+                      { formula: 'Cone: V = (1/3)πr²h', delay: 0.4 },
+                      { formula: 'Pyramid: V = (1/3)lwh', delay: 0.5 }
+                    ].map((item) => (
+                      <motion.li 
+                        key={item.formula} 
+                        initial={{ opacity: 0, x: -10 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: item.delay, duration: 0.5 }}
+                        className="flex items-center gap-2 text-xs font-mono text-emerald-500/70 hover:text-emerald-400 transition-colors cursor-default"
+                      >
                         <ChevronRight className="w-3 h-3" />
-                        {formula}
-                      </li>
+                        {item.formula}
+                      </motion.li>
                     ))}
                   </ul>
                 </div>
@@ -658,14 +719,26 @@ export default function App() {
                     Least Significant Bit (LSB) steganography hides data by replacing the last bit of each pixel's color channel.
                   </p>
                   <div className="space-y-4">
-                    <div className="p-4 bg-black/40 rounded-xl border border-white/5 space-y-2">
+                    <div className="p-4 bg-black/40 rounded-xl border border-white/5 space-y-2 group/lsb">
                       <p className="text-[10px] uppercase tracking-widest text-zinc-500 font-bold">Pixel Bit Manipulation</p>
                       <div className="flex items-center gap-2 font-mono text-xs">
                         <span className="text-zinc-500">1011010</span>
-                        <span className="text-emerald-500 font-bold underline">1</span>
+                        <motion.span 
+                          animate={{ opacity: [1, 0.4, 1] }}
+                          transition={{ duration: 2, repeat: Infinity }}
+                          className="text-emerald-500 font-bold underline"
+                        >
+                          1
+                        </motion.span>
                         <span className="text-zinc-600">→</span>
                         <span className="text-zinc-500">1011010</span>
-                        <span className="text-white font-bold underline">0</span>
+                        <motion.span 
+                          animate={{ scale: [1, 1.2, 1] }}
+                          transition={{ duration: 2, repeat: Infinity, delay: 1 }}
+                          className="text-white font-bold underline"
+                        >
+                          0
+                        </motion.span>
                       </div>
                     </div>
                     <p className="text-xs text-zinc-500 italic">
